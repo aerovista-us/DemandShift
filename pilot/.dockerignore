@@ -1,0 +1,6 @@
+*
+!04_Pilot_App/
+!04_Pilot_App/server.py
+!04_Pilot_App/public/
+!04_Pilot_App/public/**
+!Dockerfile

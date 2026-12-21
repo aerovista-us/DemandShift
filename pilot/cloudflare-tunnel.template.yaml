@@ -1,0 +1,16 @@
+# DRAFT ONLY. Do not create DNS, tunnel credentials, or start a connector until separately approved.
+# Replace placeholders, then validate ingress and Cloudflare Access.
+tunnel: REPLACE_TUNNEL_UUID
+credentials-file: /REPLACE_PRIVATE_PATH/tunnel.json
+ingress:
+  - hostname: demandshift-operator.example.invalid
+    service: http://127.0.0.1:18765
+    originRequest:
+      access:
+        required: true
+        teamName: REPLACE_ACCESS_TEAM
+        audTag: [REPLACE_OPERATOR_AUD]
+  - hostname: demandshift.example.invalid
+    path: '^/($|index\.html$|signup\.html$|campaigns\.html$|faq\.html$|privacy\.html$|style\.css$|public\.js$|api/(config|visit|signup)$)'
+    service: http://127.0.0.1:18765
+  - service: http_status:404

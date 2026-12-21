@@ -1,0 +1,19 @@
+'use strict';
+const $=id=>document.getElementById(id),params=new URLSearchParams(location.search);
+let source='direct';try{const s=params.get('ref')||sessionStorage.getItem('ds_source')||'direct';if(/^[A-Za-z0-9_-]{1,50}$/.test(s)){source=s.toLowerCase();sessionStorage.setItem('ds_source',source)}}catch{}
+async function api(path,body){let r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j}
+function el(tag,txt,cls){let e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e}
+function sourceLinks(){for(const a of document.querySelectorAll('a[href]')){let url=new URL(a.getAttribute('href'),location.href);if(url.origin===location.origin&&url.pathname.endsWith('.html')&&source!=='direct'){url.searchParams.set('ref',source);a.href=url.href}}}
+async function start(){sourceLinks();let c;try{c=await api('/api/config')}catch{$('modeBanner').textContent='Pilot server is not connected. Start the local app before using the signup.';if($('signupMode'))$('signupMode').textContent='Signup is unavailable.';return}
+$('modeBanner').textContent=c.mode==='demo'?'DEMO • Practice only — do not enter real customer information.':'Colorado research pilot • No real orders or payments.';
+api('/api/visit',{source}).catch(()=>{});
+if($('campaignCards')){for(let x of c.campaigns){let d=el('article',undefined,'card product');d.append(el('div','✦','product-mark'),el('span','Interest gathering','tag'),el('h3',x.title),el('p',x.description),el('p',x.region,'small'));let a=el('a','Express interest','btn alt');a.href='signup.html?campaign='+encodeURIComponent(x.id)+'&ref='+encodeURIComponent(source);d.append(a);$('campaignCards').append(d)}$('campaignEmpty').hidden=c.campaigns.length>0}
+if($('privacyDetails'))$('privacyDetails').textContent=c.mode==='demo'?'Demo data is stored locally and should be deleted after testing. Do not enter real information.':'Proposed retention period: '+c.retention_days+' days. Contact the pilot operator at '+c.privacy_contact+' for questions or removal requests.';
+if($('signupForm')){for(let x of c.campaigns){let o=el('option',x.title);o.value=x.id;$('campaign').append(o)}let chosen=c.campaigns.find(x=>x.id===params.get('campaign'));if(chosen){$('campaign').value=chosen.id;$('signupForm').elements.product.value=chosen.category}
+$('campaign').onchange=()=>{let x=c.campaigns.find(x=>x.id===$('campaign').value);if(x)$('signupForm').elements.product.value=x.category};
+$('signupMode').textContent=c.mode==='demo'?'Practice signup only. Use fictional details.':'Research area: '+c.region+'. Submit only if you are in this service area.';
+$('submitBtn').disabled=false;
+let nonce=crypto.randomUUID?crypto.randomUUID().replaceAll('-',''):Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+$('signupForm').onsubmit=async e=>{e.preventDefault();$('submitBtn').disabled=true;$('formMessage').hidden=true;let d=Object.fromEntries(new FormData(e.target));d.adult=e.target.elements.adult.checked;d.consent=e.target.elements.consent.checked;d.source=source;d.nonce=nonce;try{let result=await api('/api/signup',d);$('receipt').textContent=result.receipt;$('signupForm').hidden=true;$('success').classList.remove('hidden');$('downloadReceipt').onclick=()=>{let b=new Blob(['DemandShift nonbinding '+result.mode+' interest receipt\n'+result.receipt+'\nNo purchase or payment was created.\n'],{type:'text/plain'}),u=URL.createObjectURL(b),a=el('a');a.href=u;a.download='DemandShift-receipt.txt';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}}catch(err){$('formMessage').textContent=err.message;$('formMessage').hidden=false;$('submitBtn').disabled=false}};
+}}
+start();
