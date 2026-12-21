@@ -2,7 +2,7 @@ name: demandshift-co001
 services:
   pilot:
     build: .
-    image: demandshift-co001:0.2-demo
+    image: demandshift-co001:0.2-alpine-hardened
     user: "1000:1000"
     read_only: true
     cap_drop: [ALL]

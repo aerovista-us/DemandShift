@@ -1,4 +1,5 @@
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+FROM python@sha256:3ed2b2d6f92e4b4fce1ae0ea0e6759f05799626387ec288962e947565ab7d3dc
+RUN apk upgrade --no-cache && python -m pip uninstall -y pip
 WORKDIR /app
 COPY 04_Pilot_App/server.py /app/server.py
 COPY 04_Pilot_App/public /app/public
