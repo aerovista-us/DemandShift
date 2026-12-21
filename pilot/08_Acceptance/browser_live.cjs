@@ -18,7 +18,7 @@ const pwd=fs.readFileSync(process.env.DS_TEST_PASSWORD_FILE,'utf8').trim();
  await page.getByRole('button',{name:'Demand intake',exact:true}).click();await page.getByText(receipt).waitFor();
  await page.getByRole('button',{name:'Review',exact:true}).click();await page.locator('[name=evidence]').fill('Synthetic acceptance');
  await page.getByRole('button',{name:'Record transition'}).click();await page.getByText('Synthetic acceptance').waitFor();
- await page.getByRole('button',{name:'Demand pools'}).click();await page.getByText('Synthetic dish soap').waitFor();
+ await page.getByRole('button',{name:'Demand pools'}).click();await page.getByRole('cell',{name:'Synthetic dish soap',exact:true}).waitFor();
  for(const tab of ['Campaigns','Marketing channels','Supplier quotes','Launch checklist','Incident log','Campaign economics','Exports & retention'])await page.getByRole('button',{name:tab,exact:true}).click();
  await page.getByRole('button',{name:'Sign out',exact:true}).click();await page.getByText('Operator sign in').waitFor();
  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,deviceScaleFactor:1});mobile.on('pageerror',e=>errors.push(String(e)));
