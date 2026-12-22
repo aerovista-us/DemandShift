@@ -24,6 +24,7 @@ COMMERCE=os.environ.get('DS_COMMERCE_APPROVAL','')
 DATA=Path(os.environ.get('DS_DATA_DIR',str(ROOT/'private-data'))).resolve()
 DB=DATA/'pilot.sqlite3'
 SESSIONS={}; RATE={}; LOCK=threading.Lock()
+CAMPAIGN_TRANSITIONS={'draft':{'open'},'open':{'paused','closed'},'paused':{'open','closed'},'closed':set()}
 STAGES=['interested','verified','matched','reserved','reconfirmed','funded','fulfilled']
 TERMINALS=['withdrawn','rejected','cancelled','refunded']
 SCHEMAS={
@@ -161,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
    if path.startswith('/api/operator/'):
     s=self.get_session()
     if not s:return self.error(401,'Operator login required')
-    if path=='/api/operator/session':return self.send(200,{'csrf':s[1]['csrf'],'mode':MODE,'commerce_tracking':MODE=='demo' or bool(COMMERCE)})
+    if path=='/api/operator/session':return self.send(200,{'actor':s[1]['actor'],'role':s[1]['role'],'csrf':s[1]['csrf'],'mode':MODE,'commerce_tracking':MODE=='demo' or bool(COMMERCE)})
     with db() as c:
      req=[dict(r) for r in c.execute('SELECT id,created,updated,source,campaign,region,product,sku,qty,ceiling,current_price,flexibility,frequency,window,stage,evidence,consent_version FROM requests WHERE mode=? ORDER BY created DESC',(MODE,))]
      rows=record_list(c);vis=[dict(r) for r in c.execute('SELECT source,day,count FROM visits WHERE mode=? ORDER BY day DESC',(MODE,))]
@@ -176,7 +177,7 @@ class Handler(BaseHTTPRequestHandler):
      for row in values:w.writerow({k:csv_safe(v) for k,v in row.items()})
      return self.send(200,fp.getvalue(),'text/csv; charset=utf-8',{'Content-Disposition':f'attachment; filename="demandshift-{kind}.csv"'})
     return self.error(404,'Not found')
-   files={'/':'index.html','/index.html':'index.html','/signup.html':'signup.html','/campaigns.html':'campaigns.html','/faq.html':'faq.html','/privacy.html':'privacy.html','/operator.html':'operator.html','/style.css':'style.css','/public.js':'public.js','/operator.js':'operator.js'}
+   files={'/':'index.html','/index.html':'index.html','/signup.html':'signup.html','/campaigns.html':'campaigns.html','/campaign.html':'campaign.html','/faq.html':'faq.html','/privacy.html':'privacy.html','/operator.html':'operator.html','/style.css':'style.css','/public.js':'public.js','/operator.js':'operator.js'}
    if path not in files:return self.error(404,'Not found')
    f=PUBLIC/files[path];ctype={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8'}[f.suffix]
    return self.send(200,f.read_bytes(),ctype)
@@ -226,12 +227,13 @@ class Handler(BaseHTTPRequestHandler):
      for key in list(SESSIONS):
       if SESSIONS[key]['expires']<time.monotonic():del SESSIONS[key]
      if len(SESSIONS)>=100:return self.error(503,'Too many active sessions')
-     SESSIONS[tok]={'csrf':csrf,'expires':time.monotonic()+3600}
+     SESSIONS[tok]={'csrf':csrf,'expires':time.monotonic()+3600,'actor':'local-founder','role':'founder'}
     cookie=f'ds_session={tok}; HttpOnly; SameSite=Strict; Path=/; Max-Age=3600'+('; Secure' if ORIGIN.startswith('https://') else '')
     return self.send(200,{'csrf':csrf,'mode':MODE,'commerce_tracking':MODE=='demo' or bool(COMMERCE)},headers={'Set-Cookie':cookie})
    if path.startswith('/api/operator/'):
     s=self.get_session(True)
     if not s:return self.error(403,'Operator login or CSRF token required')
+    if s[1].get('role')!='founder':return self.error(403,'Founder permission required')
     if path=='/api/operator/logout':
      with LOCK:SESSIONS.pop(s[0],None)
      return self.send(200,{'ok':True},headers={'Set-Cookie':'ds_session=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict'+('; Secure' if ORIGIN.startswith('https://') else '')})
@@ -240,6 +242,14 @@ class Handler(BaseHTTPRequestHandler):
      if not isinstance(body,dict):raise ValueError('Invalid record data')
      row=checked_record(kind,body);rid=d.get('id')
      with db() as c:
+      c.execute('BEGIN IMMEDIATE')
+      if kind=='campaigns':
+       if not rid and row['status']!='draft':raise ValueError('New campaigns must start in draft')
+       if rid:
+        previous=c.execute('SELECT data FROM records WHERE id=? AND kind=? AND mode=?',(rid,kind,MODE)).fetchone()
+        if not previous:return self.error(404,'Record not found')
+        old=json.loads(previous['data'])['status']
+        if old!=row['status'] and row['status'] not in CAMPAIGN_TRANSITIONS[old]:raise ValueError('Campaign transition not permitted')
       if kind=='channels' and any(x['code']==row['code'] and x['id']!=rid for x in record_list(c,'channels')):raise ValueError('Channel code already exists')
       if rid:
        n=c.execute('UPDATE records SET data=?,updated=? WHERE id=? AND kind=? AND mode=?',(json.dumps(row),now(),rid,kind,MODE)).rowcount

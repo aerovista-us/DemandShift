@@ -1,0 +1,37 @@
+name: demandshift-co003
+services:
+  pilot:
+    build: .
+    image: demandshift-co003:0.3-local
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    init: true
+    restart: unless-stopped
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
+    pids_limit: 64
+    ports:
+      - "127.0.0.1:18766:8765"
+    environment:
+      DS_MODE: demo
+      DS_DEPLOYMENT_LOCK: demo
+      DS_BIND_HOST: 0.0.0.0
+      DS_PORT: "8765"
+      DS_ORIGIN: http://127.0.0.1:18766
+      DS_DATA_DIR: /data
+      DS_ADMIN_PASSWORD_FILE: /run/secrets/admin_password
+    volumes:
+      - "${DS_RUNTIME_DIR:?Set DS_RUNTIME_DIR}/data:/data"
+      - "${DS_RUNTIME_DIR:?Set DS_RUNTIME_DIR}/admin_password:/run/secrets/admin_password:ro"
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; r=urllib.request.Request('http://127.0.0.1:8765/api/config',headers={'Host':'127.0.0.1:18766'}); assert b'\"mode\": \"demo\"' in urllib.request.urlopen(r, timeout=3).read()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options: {max-size: "5m", max-file: "2"}

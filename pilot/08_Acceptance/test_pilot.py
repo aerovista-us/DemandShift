@@ -54,4 +54,17 @@ class Pilot(unittest.TestCase):
   self.assertEqual(self.request('/api/operator/delete-request',{'id':code,'confirm':'DELETE REQUEST'},auth)[0],200)
   self.assertEqual(len(self.request('/api/operator/data',headers=auth)[1]['requests']),0)
   self.assertEqual(self.request('/api/operator/logout',{},auth)[0],200);self.assertEqual(self.request('/api/operator/data',headers=auth)[0],401)
+ def test_v03_campaign_permissions(self):
+  endpoint='/api/operator/record'
+  body=dict(kind='campaigns',data=dict(title='Synthetic V03',category='Demo',region='Test',description='Synthetic only',minimum=10,deadline='',status='draft'))
+  self.assertEqual(self.request(endpoint,body)[0],403)
+  _,r,h=self.request('/api/operator/login',{'password':self.password})
+  auth={'Cookie':h['Set-Cookie'].split(';')[0],'X-CSRF-Token':r['csrf']}
+  self.assertEqual(self.request('/api/operator/session',headers=auth)[1]['role'],'founder')
+  body['data']['status']='open';self.assertEqual(self.request(endpoint,body,auth)[0],400)
+  body['data']['status']='draft';status,r,_=self.request(endpoint,body,auth);self.assertEqual(status,200);body['id']=r['id']
+  for stage in ['open','paused','open','closed']:
+   body['data']['status']=stage;self.assertEqual(self.request(endpoint,body,auth)[0],200)
+  body['data']['status']='open';self.assertEqual(self.request(endpoint,body,auth)[0],400)
+  self.assertEqual(self.request('/api/operator/logout',{},auth)[0],200)
 if __name__=='__main__':unittest.main(verbosity=2)
